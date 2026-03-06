@@ -244,6 +244,10 @@
 
     <div class="export-preview" id="exportPreview">Loading...</div>
 
+    <button class="btn btn-primary" id="shareBtn" style="display:none" onclick="shareReconData()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 002 2h12a2 2 0 002-2v-8m-4-6l-4-4-4 4m4-4v13"/></svg>
+      Share
+    </button>
     <button class="btn btn-green" onclick="exportJSON()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4m4-5l5 5 5-5m-5 5V3"/></svg>
       Export Recon Data (.json)
@@ -562,6 +566,24 @@ function updateExport(){
 }
 
 function exportJSON(){
+  const data = buildExportData();
+  downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), getExportFilename());
+  showToast('Recon data exported!');
+}
+
+function exportText(){
+  const name = g('propertyName').value ? g('propertyName').value.replace(/[^a-zA-Z0-9]/g,'_').substring(0,30) : 'site';
+  downloadBlob(new Blob([buildSummary()],{type:'text/plain'}), `recon-${name}-${g('reconDate').value||'undated'}.txt`);
+  showToast('Text exported!');
+}
+function copyToClipboard(){navigator.clipboard.writeText(buildSummary()).then(()=>showToast('Copied!'));}
+function downloadBlob(blob,fn){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);}
+function clearAll(){if(confirm('Clear ALL data? Cannot be undone.')){localStorage.removeItem('siteRecon');location.reload();}}
+function showToast(msg){const t=g('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
+document.addEventListener('input',()=>save());
+
+/* ── Web Share ── */
+function buildExportData() {
   const data = {
     version: '2.0',
     type: 'section7-recon',
@@ -603,25 +625,57 @@ function exportJSON(){
     })),
   };
   DIRECTIONS.forEach(d=>{const el=document.getElementById('adj-'+d);data.adjacentProperties.directions[d]=el?.value||'';});
-  const name = g('propertyName').value ? g('propertyName').value.replace(/[^a-zA-Z0-9]/g,'_').substring(0,30) : 'site';
-  downloadBlob(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}), `recon-${name}-${g('reconDate').value||'undated'}.json`);
-  showToast('Recon data exported!');
+  return data;
 }
 
-function exportText(){
+function getExportFilename() {
   const name = g('propertyName').value ? g('propertyName').value.replace(/[^a-zA-Z0-9]/g,'_').substring(0,30) : 'site';
-  downloadBlob(new Blob([buildSummary()],{type:'text/plain'}), `recon-${name}-${g('reconDate').value||'undated'}.txt`);
-  showToast('Text exported!');
+  return `recon-${name}-${g('reconDate').value||'undated'}.json`;
 }
-function copyToClipboard(){navigator.clipboard.writeText(buildSummary()).then(()=>showToast('Copied!'));}
-function downloadBlob(blob,fn){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(u);}
-function clearAll(){if(confirm('Clear ALL data? Cannot be undone.')){localStorage.removeItem('siteRecon');location.reload();}}
-function showToast(msg){const t=g('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
-document.addEventListener('input',()=>save());
+
+function getShareSummaryText() {
+  const prop = g('propertyName').value || 'Unknown Property';
+  const date = g('reconDate').value || 'undated';
+  return `Site recon data for ${prop} — ${date}`;
+}
+
+async function shareReconData() {
+  try {
+    const data = buildExportData();
+    const jsonStr = JSON.stringify(data, null, 2);
+    const filename = getExportFilename();
+    const title = 'Site Recon Data';
+    const text = getShareSummaryText();
+    const file = new File([jsonStr], filename, { type: 'application/json' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ title, text, files: [file] });
+      showToast('Shared!');
+    } else if (navigator.share) {
+      await navigator.share({ title, text });
+      showToast('Shared!');
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      showToast('Share failed: ' + e.message);
+    }
+  }
+}
+
+function initShareButton() {
+  try {
+    const testFile = new File(['test'], 'test.json', { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [testFile] })) {
+      g('shareBtn').style.display = 'flex';
+    } else if (navigator.share) {
+      g('shareBtn').style.display = 'flex';
+    }
+  } catch (e) { /* Web Share not supported, button stays hidden */ }
+}
 
 function init(){
   g('reconDate').value=new Date().toISOString().split('T')[0];
-  buildAdjDirections(); renderChecklist(); renderPhotoList(); load(); updateBadges();
+  buildAdjDirections(); renderChecklist(); renderPhotoList(); load(); updateBadges(); initShareButton();
 }
 init();
 </script>
